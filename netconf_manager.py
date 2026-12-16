@@ -11,8 +11,24 @@ from typing import Any
 
 from ncclient import manager
 from ncclient.operations import RPCError
+from ncclient.operations.errors import TimeoutExpiredError
+from ncclient.transport.errors import (
+    AuthenticationError,
+    SessionCloseError,
+    SSHError,
+    TransportError,
+)
 
 from config import ROUTER, BACKUP_DIR, build_delete_loopback_payload
+
+# All transport/session exceptions that mean "could not reach the device"
+_TRANSPORT_ERRORS = (
+    TimeoutExpiredError,
+    TransportError,
+    SessionCloseError,
+    SSHError,
+    AuthenticationError,
+)
 
 
 # Register the default namespace for clean serialization
@@ -35,9 +51,46 @@ def backup_running_config(xml_filter: str, ticket_id: str) -> dict[str, Any]:
     """
     Connect to router, retrieve running config, save backup file, and return
     structured data including restore_xml and existing_interfaces.
+
+    Raises:
+        TimeoutExpiredError  – router did not reply within the session timeout.
+        AuthenticationError  – wrong credentials.
+        SSHError / TransportError / SessionCloseError – low-level SSH or
+            framing failure.
+        RPCError             – device rejected the <get-config> RPC.
     """
-    with manager.connect(**ROUTER) as conn:
-        reply = conn.get_config(source="running", filter=xml_filter)
+    try:
+        conn_ctx = manager.connect(**ROUTER)
+    except AuthenticationError as exc:
+        raise AuthenticationError(
+            f"Authentication failed for {ROUTER['host']}:{ROUTER['port']} "
+            f"(user: {ROUTER['username']}). Check credentials."
+        ) from exc
+    except TimeoutExpiredError as exc:
+        raise TimeoutExpiredError(
+            f"Connection to {ROUTER['host']}:{ROUTER['port']} timed out. "
+            "Verify the router is reachable and NETCONF is enabled."
+        ) from exc
+    except _TRANSPORT_ERRORS as exc:
+        raise type(exc)(
+            f"Transport error while connecting to "
+            f"{ROUTER['host']}:{ROUTER['port']}: {exc}"
+        ) from exc
+
+    with conn_ctx as conn:
+        try:
+            reply = conn.get_config(source="running", filter=xml_filter)
+        except TimeoutExpiredError as exc:
+            raise TimeoutExpiredError(
+                f"<get-config> RPC timed out on {ROUTER['host']}. "
+                "The router connected but did not return a reply."
+            ) from exc
+        except RPCError:
+            raise
+        except _TRANSPORT_ERRORS as exc:
+            raise type(exc)(
+                f"Session dropped during <get-config> on {ROUTER['host']}: {exc}"
+            ) from exc
         raw_xml = reply.xml
 
     pretty_xml = format_xml(raw_xml)
@@ -90,21 +143,70 @@ def backup_running_config(xml_filter: str, ticket_id: str) -> dict[str, Any]:
 def apply_change_batch(changes: list[dict]) -> dict[str, Any]:
     """
     Apply a batch of changes sequentially. Stop on first error and return
-    failure details.
+    failure details. Distinguishes transport failures from RPC rejections.
     """
     applied: list[str] = []
 
-    with manager.connect(**ROUTER) as conn:
+    try:
+        conn_ctx = manager.connect(**ROUTER)
+    except AuthenticationError as exc:
+        return {
+            "success": False,
+            "applied": applied,
+            "failed_change": None,
+            "error": (
+                f"Authentication failed for {ROUTER['host']} "
+                f"(user: {ROUTER['username']}): {exc}"
+            ),
+        }
+    except TimeoutExpiredError as exc:
+        return {
+            "success": False,
+            "applied": applied,
+            "failed_change": None,
+            "error": (
+                f"Connection to {ROUTER['host']}:{ROUTER['port']} timed out "
+                f"before any change was applied: {exc}"
+            ),
+        }
+    except _TRANSPORT_ERRORS as exc:
+        return {
+            "success": False,
+            "applied": applied,
+            "failed_change": None,
+            "error": f"Transport error connecting to {ROUTER['host']}: {exc}",
+        }
+
+    with conn_ctx as conn:
         for change in changes:
             try:
                 conn.edit_config(target="running", config=change["xml"])
                 applied.append(change["name"])
-            except (RPCError, Exception) as exc:
+            except TimeoutExpiredError as exc:
+                return {
+                    "success": False,
+                    "applied": applied,
+                    "failed_change": change["name"],
+                    "error": (
+                        f"RPC timed out on '{change['name']}' — "
+                        f"router did not reply: {exc}"
+                    ),
+                }
+            except RPCError as exc:
                 return {
                     "success": False,
                     "applied": applied,
                     "failed_change": change["name"],
                     "error": str(exc),
+                }
+            except _TRANSPORT_ERRORS as exc:
+                return {
+                    "success": False,
+                    "applied": applied,
+                    "failed_change": change["name"],
+                    "error": (
+                        f"Session dropped during '{change['name']}': {exc}"
+                    ),
                 }
 
     return {
@@ -121,23 +223,49 @@ def rollback_config(backup_data: dict, applied_changes: list[str]) -> bool:
     Returns True on success, False on any exception.
     """
     try:
-        with manager.connect(**ROUTER) as conn:
-            # Restore original config if restore_xml exists
+        conn_ctx = manager.connect(**ROUTER)
+    except _TRANSPORT_ERRORS as exc:
+        print(f"[!] Rollback aborted — could not connect to router: {exc}")
+        return False
+    except TimeoutExpiredError as exc:
+        print(f"[!] Rollback aborted — connection timed out: {exc}")
+        return False
+
+    try:
+        with conn_ctx as conn:
             restore_xml = backup_data.get("restore_xml", "")
             if restore_xml:
-                conn.edit_config(target="running", config=restore_xml)
+                try:
+                    conn.edit_config(target="running", config=restore_xml)
+                except TimeoutExpiredError as exc:
+                    print(f"[!] Rollback timed out while restoring interfaces: {exc}")
+                    return False
+                except _TRANSPORT_ERRORS as exc:
+                    print(f"[!] Session dropped during rollback restore: {exc}")
+                    return False
 
-            # Check each loopback candidate
             existing_interfaces = backup_data.get("existing_interfaces", [])
             for loopback in ("Loopback100", "Loopback200"):
-                # Was this loopback NOT in the original backup?
                 if loopback not in existing_interfaces:
-                    # Was it created during applied_changes?
                     created = any(loopback in change for change in applied_changes)
                     if created:
                         delete_xml = build_delete_loopback_payload(loopback)
-                        conn.edit_config(target="running", config=delete_xml)
+                        try:
+                            conn.edit_config(target="running", config=delete_xml)
+                        except TimeoutExpiredError as exc:
+                            print(
+                                f"[!] Rollback timed out while deleting "
+                                f"{loopback}: {exc}"
+                            )
+                            return False
+                        except _TRANSPORT_ERRORS as exc:
+                            print(
+                                f"[!] Session dropped while deleting "
+                                f"{loopback}: {exc}"
+                            )
+                            return False
 
         return True
-    except Exception:
+    except Exception as exc:
+        print(f"[!] Unexpected error during rollback: {exc}")
         return False
