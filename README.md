@@ -10,15 +10,11 @@ A Python NETCONF/YANG automation tool for Cisco CSR1000v that backs up the devic
 - [x] `Jenkinsfile` configured to run `pytest` automatically on commits/PRs
 - [x] `pytest.ini` configured and `tests/test_config.py` passing locally
 
+### Completed
+- [x] **Member 2 (`feature/netconf-rollback`)** — Implemented `netconf_manager.py` and mocked NETCONF unit tests
+- [x] **Member 3 (`feature/webex-incident-logger`)** — Implemented `webex_notifier.py` and mocked Webex unit tests
+
 ### Left to Build (Feature Branches)
-- [ ] **Member 2 (`feature/netconf-rollback`)** — Create `netconf_manager.py` & `tests/test_netconf_manager.py`
-  - [ ] Implement `format_xml()`, `backup_running_config()`, `apply_change_batch()`, and `rollback_config()`
-  - [ ] Write mocked unit tests covering backup, sequential apply, partial failure, and rollback
-  - [ ] Open PR into `main` with passing `pytest`
-- [ ] **Member 3 (`feature/webex-incident-logger`)** — Create `webex_notifier.py` & `tests/test_webex_notifier.py`
-  - [ ] Implement `log_success_event()` and `log_rollback_incident()`
-  - [ ] Write mocked unit tests verifying payload structure, auth headers, and HTTP error handling
-  - [ ] Open PR into `main` with passing `pytest`
 - [ ] **Member 4 (`feature/rollback-cli`)** — Create `main.py` & `tests/test_main.py`
   - [ ] Build interactive CLI: prompt inputs (+ optional failure simulation), backup first, apply 3 changes, auto-rollback on error, and send Webex alert
   - [ ] Write mocked unit tests for both the success path and the failure-triggers-rollback path
