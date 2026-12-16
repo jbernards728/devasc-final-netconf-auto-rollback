@@ -1,0 +1,4 @@
+ncclient
+paramiko>=4,<5
+requests
+pytest
