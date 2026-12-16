@@ -1,14 +1,19 @@
-# Automated Network Change Rollback Tool
+# NETCONF Auto-Rollback Tool (DEVASC Final Project)
 
-A Python NETCONF/YANG automation tool for Cisco CSR1000v that backs up the device's `running-config` before applying three proposed interface changes. If any change fails or triggers an RPC/connection error, the tool automatically rolls the router back to its original backed-up state and logs an incident report in Webex Teams.
+A Python automation script for Cisco CSR1000v that backs up the router's `running-config` via NETCONF before applying interface changes. If any step fails or hits an RPC error, it automatically rolls back the router to its previous state and sends an alert to our Webex Teams space.
 
-## Project Status & Remaining Tasks
+## Group 4 Roles & Branches
+- **Member 1 (Joaquim Bernardo)** - `main` (`config.py`, `Jenkinsfile`, `pytest.ini`, baseline tests)
+- **Member 2** - `feature/netconf-rollback` (`netconf_manager.py` - NETCONF backup, batch edit, and rollback)
+- **Member 3** - `feature/webex-incident-logger` (`webex_notifier.py` - Webex Teams success and rollback alerts)
+- **Member 4** - `feature/rollback-cli` (`main.py` - CLI prompts and main workflow)
 
-### Completed (Project Lead — Member 1)
-- [x] Repository initialized on `main` with `.gitignore` and pinned `requirements.txt` (`paramiko>=4,<5`)
-- [x] `config.py` implemented (router connection dict, Webex config, XML filter, 3 sequential change payloads, failure simulation toggle, and loopback delete helper)
-- [x] `Jenkinsfile` configured to run `pytest` automatically on commits/PRs
-- [x] `pytest.ini` configured and `tests/test_config.py` passing locally
+## Project Files
+- `config.py` - Router credentials, Webex settings, XML filters, and change payloads
+- `netconf_manager.py` - Connects to CSR1000v using `ncclient` to backup, push changes, and rollback
+- `webex_notifier.py` - Posts audit and incident messages to Webex Teams via REST API
+- `main.py` - Main CLI entry point
+- `tests/` - Unit tests using `pytest` and `unittest.mock`
 
 ### Completed
 - [x] **Member 2 (`feature/netconf-rollback`)** — Implemented `netconf_manager.py` and mocked NETCONF unit tests
@@ -18,145 +23,7 @@ A Python NETCONF/YANG automation tool for Cisco CSR1000v that backs up the devic
 ### Left to Build (Feature Branches)
 - No member implementation work remains. Open and review/merge the Member 4 feature PR as part of whole-team integration.
 
-### Final Integration, CI/CD & Documentation (Whole Team)
-- [ ] Merge all 3 feature PRs into `main` after peer code review
-- [ ] Verify Jenkins CI pipeline passes `pytest` on `main`
-- [ ] Run end-to-end live test (both **Success Run** and **Failure + Rollback Run**) against CSR1000v + Webex
-- [ ] Compile Formal Report (Objectives, Scopes/Limitations, 15+ RRLs, Implementation, Conclusion/Recommendations) and record video pitch
-
----
-
-## 1. Local Setup (Everyone Does This First)
-
-1. Clone the repository and open the folder:
+1. Clone the repo and go into the folder:
    ```bash
-   git clone https://github.com/jbernards728/devasc-final-netconf-auto-rollback.git
+   git clone [https://github.com/jbernards728/devasc-final-netconf-auto-rollback.git](https://github.com/jbernards728/devasc-final-netconf-auto-rollback.git)
    cd devasc-final-netconf-auto-rollback
-   ```
-
-2. Create and activate a virtual environment:
-   ```bash
-   python -m venv .venv
-   # Windows:
-   .venv\Scripts\activate
-   # macOS/Linux:
-   source .venv/bin/activate
-   ```
-
-3. Install dependencies:
-   ```bash
-   pip install -r requirements.txt
-   ```
-
-4. Run the unit tests to confirm the baseline:
-   ```bash
-   pytest
-   ```
-
----
-
-## 2. Configuration (Project Lead Maintains)
-
-Edit `config.py` with your environment details before running or merging:
-
-```python
-# Router (CSR1000v) NETCONF connection
-ROUTER = {
-    "host": "192.168.1.10",
-    "port": 830,
-    "username": "cisco",
-    "password": "cisco123!",
-    "hostkey_verify": False,
-}
-
-# Webex Teams Bot
-WEBEX_BOT_TOKEN = "YOUR_BOT_TOKEN_HERE"
-WEBEX_ROOM_ID = "YOUR_ROOM_ID_HERE"
-
-# Toggle to simulate a failure on the 2nd change payload (for testing rollback)
-SIMULATE_FAILURE_ON_PAYLOAD_INDEX = 1  # 0-based; set to -1 to disable
-```
-
----
-
-## 3. Project Structure
-
-```
-devasc-final-netconf-auto-rollback/
-├── config.py                    # Central configuration (Project Lead)
-├── netconf_manager.py           # Member 2 — NETCONF ops (backup, apply, rollback)
-├── webex_notifier.py            # Member 3 — Webex incident logging
-├── main.py                      # Member 4 — Interactive CLI orchestration
-├── tests/
-│   ├── test_config.py           # Project Lead — config unit tests
-│   ├── test_netconf_manager.py  # Member 2 — netconf unit tests
-│   ├── test_webex_notifier.py   # Member 3 — webex unit tests
-│   └── test_main.py             # Member 4 — CLI unit tests
-├── requirements.txt             # Pinned deps
-├── pytest.ini                   # pytest pythonpath
-├── Jenkinsfile                  # CI pipeline
-└── README.md                    # This file
-```
-
----
-
-## 4. Running the Tool (After All Merges)
-
-```bash
-python main.py
-```
-
-The CLI will:
-1. Prompt for router details (or use `config.py` defaults)
-2. Prompt for Webex bot token & room ID
-3. Ask whether to simulate a failure (for demo)
-4. Back up `running-config` via NETCONF
-5. Apply three sequential interface changes
-6. On **any** error → automatic rollback to backup + Webex incident log
-7. On **success** → Webex success notification
-
----
-
-## 5. Team Workflow (4-Way Split)
-
-| Member | Branch | Deliverables |
-|--------|--------|--------------|
-| **1 — Project Lead** | `main` (this branch) | `config.py`, `Jenkinsfile`, `pytest.ini`, `tests/test_config.py`, `README.md` |
-| **2 — NETCONF** | `feature/netconf-rollback` | `netconf_manager.py`, `tests/test_netconf_manager.py` |
-| **3 — Webex** | `feature/webex-incident-logger` | `webex_notifier.py`, `tests/test_webex_notifier.py` |
-| **4 — CLI** | `feature/rollback-cli` | `main.py`, `tests/test_main.py` |
-
-**Rules:**
-- Each member works **only** on their branch & files
-- Open PR → peer review → `pytest` passes → merge to `main`
-- No direct commits to `main` after initialization
-
----
-
-## 6. CI/CD (Jenkins)
-
-The `Jenkinsfile` runs:
-```groovy
-pipeline {
-    agent any
-    stages {
-        stage('Test') {
-            steps {
-                sh 'python -m pytest'
-            }
-        }
-    }
-}
-```
-Triggered on every push & PR. All merges to `main` must pass.
-
----
-
-## 7. Deliverables Checklist (Final Submission)
-
-- [ ] All 3 feature PRs merged to `main`
-- [ ] Jenkins `pytest` green on `main`
-- [ ] **Success Run** video: 3 changes applied, no rollback, Webex success message
-- [ ] **Failure + Rollback Run** video: 2nd change fails, auto-rollback executes, Webex incident logged
-- [ ] Formal Report (PDF): Objectives, Scopes/Limitations, 15+ RRLs, Implementation, Conclusion/Recommendations
-- [ ] Pitch video (≤5 min) recorded and linked in repo
