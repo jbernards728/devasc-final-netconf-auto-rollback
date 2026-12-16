@@ -99,9 +99,10 @@ class TestBackupRunningConfig:
             # Verify existing_interfaces parsed correctly
             assert result["existing_interfaces"] == ["GigabitEthernet1"]
 
-            # Verify restore_xml has correct namespace without ns0:
+            # Verify restore_xml has correct namespace without ns0: and preserves ianaift
             assert 'xmlns="urn:ietf:params:xml:ns:netconf:base:1.0"' in result["restore_xml"]
             assert 'xmlns="urn:ietf:params:xml:ns:yang:ietf-interfaces"' in result["restore_xml"]
+            assert 'xmlns:ianaift="urn:ietf:params:xml:ns:yang:iana-if-type"' in result["restore_xml"]
             assert "ns0:" not in result["restore_xml"]
             assert "GigabitEthernet1" in result["restore_xml"]
 

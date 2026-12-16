@@ -117,14 +117,21 @@ def backup_running_config(xml_filter: str, ticket_id: str) -> dict[str, Any]:
         if name_elem is not None and name_elem.text:
             existing_interfaces.append(name_elem.text)
 
-    # Build restore_xml: wrap the backed-up interfaces in a config element
-    # Find the interfaces element in the reply
-    interfaces_elem = root.find(".//ietf-int:interfaces", ns)
-    if interfaces_elem is not None:
-        # Serialize with clean default namespace
-        restore_inner = ET.tostring(interfaces_elem, encoding="unicode")
+    # Build restore_xml using minidom so text-value YANG namespaces
+    # (such as xmlns:ianaift on <type>) and child namespaces (ietf-ip)
+    # are preserved verbatim instead of being stripped by ElementTree.
+    dom = xml.dom.minidom.parseString(raw_xml)
+    interfaces_nodes = [
+        node
+        for node in dom.getElementsByTagName("interfaces")
+        if node.getAttribute("xmlns") == "urn:ietf:params:xml:ns:yang:ietf-interfaces"
+        or node.namespaceURI == "urn:ietf:params:xml:ns:yang:ietf-interfaces"
+    ]
+    if interfaces_nodes:
+        restore_inner = interfaces_nodes[0].toxml()
         restore_xml = (
-            '<config xmlns="urn:ietf:params:xml:ns:netconf:base:1.0">\n'
+            '<config xmlns="urn:ietf:params:xml:ns:netconf:base:1.0"\n'
+            '        xmlns:ianaift="urn:ietf:params:xml:ns:yang:iana-if-type">\n'
             f"  {restore_inner}\n"
             "</config>"
         )
@@ -208,6 +215,13 @@ def apply_change_batch(changes: list[dict]) -> dict[str, Any]:
                         f"Session dropped during '{change['name']}': {exc}"
                     ),
                 }
+            except Exception as exc:
+                return {
+                    "success": False,
+                    "applied": applied,
+                    "failed_change": change["name"],
+                    "error": str(exc),
+                }
 
     return {
         "success": True,
@@ -224,11 +238,11 @@ def rollback_config(backup_data: dict, applied_changes: list[str]) -> bool:
     """
     try:
         conn_ctx = manager.connect(**ROUTER)
-    except _TRANSPORT_ERRORS as exc:
-        print(f"[!] Rollback aborted — could not connect to router: {exc}")
-        return False
     except TimeoutExpiredError as exc:
         print(f"[!] Rollback aborted — connection timed out: {exc}")
+        return False
+    except _TRANSPORT_ERRORS as exc:
+        print(f"[!] Rollback aborted — could not connect to router: {exc}")
         return False
 
     try:

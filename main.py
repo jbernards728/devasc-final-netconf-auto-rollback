@@ -105,7 +105,14 @@ def execute_change_request(
         for name in batch_result["applied"]:
             print(f"    ✓ {name}")
 
-        """ ENTER WEBEX LOGS """
+        # --- 3a. Success path: log to Webex ---
+        log_success_event(
+            ticket_id=ticket_id,
+            applied_changes=batch_result["applied"],
+            backup_file=backup_data["backup_file"],
+            token=wx_token,
+            room_id=wx_room,
+        )
 
         return {
             "success": True,
@@ -123,9 +130,21 @@ def execute_change_request(
         print(f"    Changes applied before failure: {batch_result['applied']}")
 
         print("[~] Initiating automated rollback ...")
-        """ ENTER ROLLBACK AND WEBEX LOGS """
-        rollback_ok = True      #TEMPORARY
-        
+        rollback_ok = rollback_config(backup_data, batch_result["applied"])
+
+        print(f"[~] Rollback {'succeeded' if rollback_ok else 'FAILED'}.")
+
+        # --- 3b. Failure path: log rollback incident to Webex ---
+        log_rollback_incident(
+            ticket_id=ticket_id,
+            failed_change=batch_result["failed_change"],
+            error=batch_result["error"],
+            rollback_success=rollback_ok,
+            backup_file=backup_data["backup_file"],
+            token=wx_token,
+            room_id=wx_room,
+        )
+
         return {
             "success": False,
             "ticket_id": ticket_id,
