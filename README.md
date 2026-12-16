@@ -3,7 +3,7 @@
 A Python automation script for Cisco CSR1000v that backs up the router's `running-config` via NETCONF before applying interface changes. If any step fails or hits an RPC error, it automatically rolls back the router to its previous state and sends an alert to our Webex Teams space.
 
 ## Group 4 Roles & Branches
-- **Member 1 (Joaquim Bernardo)** - `main` (`config.py`, `Jenkinsfile`, `pytest.ini`, baseline tests)
+- **Member 1** - `main` (`config.py`, `Jenkinsfile`, `pytest.ini`, baseline tests)
 - **Member 2** - `feature/netconf-rollback` (`netconf_manager.py` - NETCONF backup, batch edit, and rollback)
 - **Member 3** - `feature/webex-incident-logger` (`webex_notifier.py` - Webex Teams success and rollback alerts)
 - **Member 4** - `feature/rollback-cli` (`main.py` - CLI prompts and main workflow)
