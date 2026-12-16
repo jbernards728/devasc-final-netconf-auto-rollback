@@ -13,12 +13,10 @@ A Python NETCONF/YANG automation tool for Cisco CSR1000v that backs up the devic
 ### Completed
 - [x] **Member 2 (`feature/netconf-rollback`)** — Implemented `netconf_manager.py` and mocked NETCONF unit tests
 - [x] **Member 3 (`feature/webex-incident-logger`)** — Implemented `webex_notifier.py` and mocked Webex unit tests
+- [x] **Member 4 (`feature/rollback-cli`)** — Implemented the interactive CLI and mocked success, failure/rollback, and backup-failure tests
 
 ### Left to Build (Feature Branches)
-- [ ] **Member 4 (`feature/rollback-cli`)** — Create `main.py` & `tests/test_main.py`
-  - [ ] Build interactive CLI: prompt inputs (+ optional failure simulation), backup first, apply 3 changes, auto-rollback on error, and send Webex alert
-  - [ ] Write mocked unit tests for both the success path and the failure-triggers-rollback path
-  - [ ] Open PR into `main` with passing `pytest`
+- No member implementation work remains. Open and review/merge the Member 4 feature PR as part of whole-team integration.
 
 ### Final Integration, CI/CD & Documentation (Whole Team)
 - [ ] Merge all 3 feature PRs into `main` after peer code review
